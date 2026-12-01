@@ -16,6 +16,10 @@ The default target is deterministic: it uses a local response adapter, so the co
 - The optional red-team profile generates adversarial checks for confidentiality and grounded answers using a local Ollama model.
 - A separate weekly workflow runs the Ollama suite and the red team on GitHub, outside the required check.
 
+![Weekly local-model run on 28 Nov 2026: 8 of 8 Promptfoo evaluations passed with llama3.2:3b, red team 5 of 6 after the second grade](docs/images/model-run.png)
+
+The weekly local-model run on 28 Nov 2026 (`model-evals.yml`): the red-team table is the run's job summary.
+
 ## Prerequisites
 
 - Python 3.12+
