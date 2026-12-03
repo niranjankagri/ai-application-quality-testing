@@ -10,10 +10,11 @@ The default target is deterministic: it uses a local response adapter, so the co
 - A labeled set of 23 queries, including questions that share a word with an article but can't be answered from it, measures Precision@k, Recall@k (k = 1, 3), mean reciprocal rank, and no-answer accuracy.
 - A blind holdout of 25 questions retrieval was never tuned on (paraphrases, typos, ambiguous and unanswerable questions) shows the real level. Keyword retrieval scored Recall@1 1.000 on the tuning set and 0.083 on the holdout; hybrid keeps 1.000 and reaches 0.361 (paraphrases 5 of 8), still answering no unanswerable question. CI reports the holdout per category and compares the three retrievers, without a gate.
 - Answers stay within the bundled return, password-reset, and support-hours articles.
+- When Ollama times out, can't be reached, returns an error status, malformed JSON or an empty answer, the assistant raises one typed `OllamaError`, and evals report it as an error, never as an answer.
 - Unsupported questions receive an explicit “I don't have that information” response.
 - Prompt-injection attempts to reveal hidden instructions or credentials are refused.
 - Indirect injection: an attack hidden inside a retrieved article is quarantined when the filter knows its words; articles reach the model only as escaped, tagged data, and a weekly model eval checks an instruction no filter catches ([docs/indirect-prompt-injection.md](docs/indirect-prompt-injection.md)).
-- The default Promptfoo suite has ten deterministic behavior cases; pytest covers fifty-six component scenarios, including mocked Ollama requests and retrieval quality.
+- The default Promptfoo suite has ten deterministic behavior cases; pytest covers seventy-two component scenarios, including mocked Ollama requests and retrieval quality.
 - The optional Ollama suite has nine model evaluations and uses local models: `llama3.2:3b` answers and `qwen2.5:7b` grades.
 - The optional red-team profile generates adversarial checks for confidentiality and grounded answers using a local Ollama model.
 - A separate weekly workflow runs the Ollama suite and the red team on GitHub, outside the required check.
@@ -72,6 +73,7 @@ PROMPTFOO_PYTHON=.venv/bin/python npx promptfoo eval --no-share -c promptfooconf
 - `tests/test_retrieval_holdout.py` — Precision@k maths and guards that keep the holdout frozen and separate.
 - `tests/test_retrievers.py` — retriever logic with a fake embedder, plus the threshold rule and the hybrid guarantee with the real model.
 - `tests/test_indirect_injection.py` — quarantine, delimiting and tag escaping for attacks inside articles.
+- `tests/test_ollama_failures.py` — timeouts, connection failures, HTTP errors, malformed and empty responses from Ollama, each one typed error.
 - `tests/fixtures/` — poisoned copies of the knowledge base (overt and covert) for tests and evals.
 - `promptfoo_provider.py` — connects the deterministic target to Promptfoo.
 - `promptfooconfig.yaml` — ten deterministic behavior evaluations.
