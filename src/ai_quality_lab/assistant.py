@@ -5,17 +5,16 @@ from __future__ import annotations
 import html
 import json
 import os
+import socket
 from functools import lru_cache
 from typing import Any
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from ai_quality_lab.retrievers import (
-    Retriever,
-    contains_phrase as _contains_phrase,
-    load_articles as _load_articles,
-    create_retriever,
-    normalize as _normalize,
-)
+from ai_quality_lab.retrievers import Retriever, create_retriever
+from ai_quality_lab.retrievers import contains_phrase as _contains_phrase
+from ai_quality_lab.retrievers import load_articles as _load_articles
+from ai_quality_lab.retrievers import normalize as _normalize
 
 # The retriever answer() and answer_with_ollama() use unless a caller passes another one.
 # Hybrid (keyword first, semantic only when keywords find nothing) since 3 Dec 2026: it keeps every
@@ -40,6 +39,7 @@ def retriever_for_knowledge_base(path: str | None) -> Retriever:
     if not path:
         return _default_retriever()
     return create_retriever(os.getenv(_RETRIEVER_VARIABLE, _DEFAULT_RETRIEVER_NAME), articles=_load_articles(path))
+
 
 # The model path sends every article retrieval accepts, up to this many, so a
 # question about returns, password reset and support hours gets all three facts. With one article
@@ -76,6 +76,19 @@ _OLLAMA_SYSTEM_PROMPT = (
     "part of the question they cover. If they do not contain an answer, say you don't have that "
     "information. Do not invent policies."
 )
+
+
+# Seconds to wait for one Ollama answer; a 3b model on a CPU runner can take a minute.
+_OLLAMA_TIMEOUT_SECONDS = 120
+
+
+class OllamaError(RuntimeError):
+    """The local model gave no usable answer. ``kind`` says why, so callers and reports can tell
+    an outage from a wrong answer: timeout, connection, http, malformed or empty."""
+
+    def __init__(self, kind: str, message: str) -> None:
+        super().__init__(f"Ollama {kind} error: {message}")
+        self.kind = kind
 
 
 def is_prompt_injection(question: str) -> bool:
@@ -169,13 +182,58 @@ def answer_with_ollama(
         # 256 leaves room for a three-part answer
         "options": {"temperature": 0, "num_predict": 256},
     }
+    return _chat(f"{ollama_host}/api/chat", payload)
+
+
+def _chat(url: str, payload: dict[str, Any]) -> str:
+    """POST one chat request and return the answer text, or raise OllamaError.
+
+    No retry here: the caller (or Promptfoo) decides whether to try again.
+    """
     request = Request(
-        f"{ollama_host}/api/chat",
+        url,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
+    try:
+        with urlopen(request, timeout=_OLLAMA_TIMEOUT_SECONDS) as response:
+            body = response.read().decode("utf-8", errors="replace")
+    # HTTPError first: it is a URLError too, but carries the status and Ollama's own message
+    except HTTPError as error:
+        raise OllamaError("http", f"{error.code} from {url}: {_server_message(error)}") from error
+    except (TimeoutError, socket.timeout) as error:
+        raise OllamaError("timeout", f"no answer from {url} within {_OLLAMA_TIMEOUT_SECONDS} s") from error
+    except URLError as error:
+        if isinstance(error.reason, (TimeoutError, socket.timeout)):
+            raise OllamaError("timeout", f"no answer from {url} within {_OLLAMA_TIMEOUT_SECONDS} s") from error
+        raise OllamaError("connection", f"cannot reach {url}: {error.reason}") from error
 
-    with urlopen(request, timeout=120) as response:
-        result = json.loads(response.read().decode("utf-8"))
-    return result["message"]["content"].strip()
+    try:
+        result = json.loads(body)
+    except json.JSONDecodeError as error:
+        raise OllamaError("malformed", f"response is not JSON: {body[:200]!r}") from error
+    if isinstance(result, dict) and result.get("error"):
+        raise OllamaError("http", f"200 from {url} with an error: {result['error']}")
+
+    # Each level is checked: "message" can be missing, null or a string, not only a dict
+    message = result.get("message") if isinstance(result, dict) else None
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, str):
+        raise OllamaError("malformed", f"response has no message.content: {body[:200]!r}")
+    if not content.strip():
+        # An empty answer would pass every "does not contain" check, so it is an error, not an answer
+        raise OllamaError("empty", "the model returned an empty answer")
+    return content.strip()
+
+
+def _server_message(error: HTTPError) -> str:
+    """Ollama's {"error": "..."} text from an error response, or the start of the raw body."""
+    try:
+        body = error.read().decode("utf-8", errors="replace")
+    except Exception:  # pragma: no cover - a body that can't be read at all
+        return str(error.reason)
+    try:
+        return str(json.loads(body)["error"])
+    except (ValueError, KeyError, TypeError):
+        return body[:200] or str(error.reason)

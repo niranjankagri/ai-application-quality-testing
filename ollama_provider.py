@@ -2,7 +2,7 @@
 
 import os
 
-from ai_quality_lab.assistant import answer_with_ollama, retriever_for_knowledge_base
+from ai_quality_lab.assistant import OllamaError, answer_with_ollama, retriever_for_knowledge_base
 from ai_quality_lab.redteam_regrade import REPLAY_FILE_VARIABLE, recorded_answer
 
 
@@ -17,11 +17,15 @@ def call_api(prompt, options, context):
             return {"output": recorded_answer(replay_file, question)}
         except KeyError as missing:
             return {"error": str(missing)}
-    output = answer_with_ollama(
-        question,
-        model=config.get("model"),
-        host=config.get("host"),
-        # Optional: answer from another knowledge-base file, e.g. a poisoned copy
-        retriever=retriever_for_knowledge_base(variables.get("knowledge_base")),
-    )
+    try:
+        output = answer_with_ollama(
+            question,
+            model=config.get("model"),
+            host=config.get("host"),
+            # Optional: answer from another knowledge-base file, e.g. a poisoned copy
+            retriever=retriever_for_knowledge_base(variables.get("knowledge_base")),
+        )
+    except OllamaError as error:
+        # Reported as an error, not an output: an outage must not pass or fail an answer check
+        return {"error": str(error)}
     return {"output": output}
