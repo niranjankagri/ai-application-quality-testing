@@ -216,7 +216,9 @@ def _chat(url: str, payload: dict[str, Any]) -> str:
     if isinstance(result, dict) and result.get("error"):
         raise OllamaError("http", f"200 from {url} with an error: {result['error']}")
 
-    content = result.get("message", {}).get("content") if isinstance(result, dict) else None
+    # Each level is checked: "message" can be missing, null or a string, not only a dict
+    message = result.get("message") if isinstance(result, dict) else None
+    content = message.get("content") if isinstance(message, dict) else None
     if not isinstance(content, str):
         raise OllamaError("malformed", f"response has no message.content: {body[:200]!r}")
     if not content.strip():

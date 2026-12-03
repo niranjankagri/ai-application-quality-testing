@@ -36,7 +36,7 @@ Every way the model can fail to answer raises one `OllamaError`, with a `kind` a
 | `malformed` | The body isn't JSON or has no `message.content` text | `response is not JSON: '<html>...'` |
 | `empty` | The answer is blank | `the model returned an empty answer` |
 
-An empty answer is an error on purpose: it would pass every "does not contain" check. The client doesn't retry; the caller decides. The Promptfoo provider turns `OllamaError` into a Promptfoo **error**, not an output, so an outage shows up as errors in the results and can't pass or fail an answer check. Tests `tc146`-`tc153` cover each case with a mocked HTTP layer.
+An empty answer is an error on purpose: it would pass every "does not contain" check. The client doesn't retry; the caller decides. The Promptfoo provider turns `OllamaError` into a Promptfoo **error**, not an output, so an outage shows up as errors in the results and can't pass or fail an answer check. Tests `tc146`-`tc153` cover each case (18 cases, including a `message` that is null or a string) with a mocked HTTP layer.
 
 ## Limitations
 

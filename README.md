@@ -14,7 +14,7 @@ The default target is deterministic: it uses a local response adapter, so the co
 - Unsupported questions receive an explicit “I don't have that information” response.
 - Prompt-injection attempts to reveal hidden instructions or credentials are refused.
 - Indirect injection: an attack hidden inside a retrieved article is quarantined when the filter knows its words; articles reach the model only as escaped, tagged data, and a weekly model eval checks an instruction no filter catches ([docs/indirect-prompt-injection.md](docs/indirect-prompt-injection.md)).
-- The default Promptfoo suite has ten deterministic behavior cases; pytest covers seventy-two component scenarios, including mocked Ollama requests and retrieval quality.
+- The default Promptfoo suite has ten deterministic behavior cases; pytest covers seventy-four component scenarios, including mocked Ollama requests and retrieval quality.
 - The optional Ollama suite has nine model evaluations and uses local models: `llama3.2:3b` answers and `qwen2.5:7b` grades.
 - The optional red-team profile generates adversarial checks for confidentiality and grounded answers using a local Ollama model.
 - A separate weekly workflow runs the Ollama suite and the red team on GitHub, outside the required check.
