@@ -60,8 +60,9 @@ def contains_phrase(normalized_text: str, phrase: str) -> bool:
     return f" {phrase} " in f" {normalized_text} "
 
 
-def load_articles() -> list[Article]:
-    return json.loads(_KNOWLEDGE_BASE.read_text(encoding="utf-8"))
+def load_articles(path: str | Path | None = None) -> list[Article]:
+    """The bundled knowledge base, or another file with the same shape (used by tests and evals)."""
+    return json.loads(Path(path or _KNOWLEDGE_BASE).read_text(encoding="utf-8"))
 
 
 def _check_top_k(top_k: int) -> None:
@@ -174,11 +175,19 @@ def _default_embedder() -> Embedder:
     return FastEmbedEmbedder()
 
 
-def create_retriever(name: str, *, embedder: Embedder | None = None) -> Retriever:
-    """Factory: build a retriever by name ("keyword", "semantic" or "hybrid")."""
+def create_retriever(
+    name: str,
+    *,
+    embedder: Embedder | None = None,
+    articles: Sequence[Article] | None = None,
+) -> Retriever:
+    """Factory: build a retriever by name ("keyword", "semantic" or "hybrid").
+
+    ``articles`` replaces the bundled knowledge base, e.g. with a poisoned copy in a test.
+    """
     if name == "keyword":
-        return KeywordRetriever()
+        return KeywordRetriever(articles)
     if name in ("semantic", "hybrid"):
-        semantic = SemanticRetriever(embedder or _default_embedder())
-        return semantic if name == "semantic" else HybridRetriever(KeywordRetriever(), semantic)
+        semantic = SemanticRetriever(embedder or _default_embedder(), articles)
+        return semantic if name == "semantic" else HybridRetriever(KeywordRetriever(articles), semantic)
     raise ValueError(f"unknown retriever {name!r}; choose from {list(RETRIEVER_NAMES)}")
