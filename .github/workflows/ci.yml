@@ -46,5 +46,13 @@ jobs:
       - name: Run retrieval quality evaluation
         run: python -m ai_quality_lab.retrieval_eval --min-recall-at-1 0.9 --min-no-answer-accuracy 1.0
 
+      # Questions retrieval was never tuned on: reported, not gated (see docs/retrieval-evaluation.md)
+      - name: Report the blind retrieval holdout
+        shell: bash
+        run: |
+          python -m ai_quality_lab.retrieval_eval --dataset holdout --report-only > holdout.txt
+          cat holdout.txt
+          { echo "### Blind retrieval holdout"; echo '```text'; cat holdout.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Run deterministic Promptfoo evaluations
         run: npx promptfoo eval --no-share -c promptfooconfig.yaml
