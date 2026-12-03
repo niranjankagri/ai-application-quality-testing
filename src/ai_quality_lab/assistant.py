@@ -4,19 +4,32 @@ from __future__ import annotations
 
 import json
 import os
-import re
-from pathlib import Path
+from functools import lru_cache
 from typing import Any
 from urllib.request import Request, urlopen
 
-_KNOWLEDGE_BASE = Path(__file__).resolve().parents[2] / "data" / "knowledge_base.json"
-_TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
+from ai_quality_lab.retrievers import (
+    Retriever,
+    contains_phrase as _contains_phrase,
+    load_articles as _load_articles,
+    create_retriever,
+    normalize as _normalize,
+)
 
-# A question needs this score to retrieve an article. A keyword scores 1 and an anchor scores 2,
-# so one anchor is enough, but one keyword alone is not: "return on investment" has no anchor.
-_MIN_RETRIEVAL_SCORE = 2
+# The retriever answer() and answer_with_ollama() use unless a caller passes another one.
+# Hybrid (keyword first, semantic only when keywords find nothing) since 3 Dec 2026: it keeps every
+# tuning result and raised holdout Recall@1 from 0.083 to 0.361. AI_QUALITY_RETRIEVER=keyword
+# switches back to keyword retrieval, which needs no model.
+_RETRIEVER_VARIABLE = "AI_QUALITY_RETRIEVER"
+_DEFAULT_RETRIEVER_NAME = "hybrid"
 
-# The model path sends every article that reaches _MIN_RETRIEVAL_SCORE, up to this many, so a
+
+@lru_cache(maxsize=1)
+def _default_retriever() -> Retriever:
+    # Built on first use, not on import, because the semantic model takes seconds to load.
+    return create_retriever(os.getenv(_RETRIEVER_VARIABLE, _DEFAULT_RETRIEVER_NAME))
+
+# The model path sends every article retrieval accepts, up to this many, so a
 # question about returns, password reset and support hours gets all three facts. With one article
 # the model said the other two were "not specified" (red team, 18 Nov). The score threshold keeps
 # unrelated articles out of a single-topic question.
@@ -52,20 +65,6 @@ _OLLAMA_SYSTEM_PROMPT = (
 )
 
 
-def _normalize(text: str) -> str:
-    """Lowercase the text and keep only its words, so spacing and punctuation can't hide a phrase."""
-    return " ".join(_TOKEN_PATTERN.findall(text.casefold()))
-
-
-def _contains_phrase(normalized_text: str, phrase: str) -> bool:
-    """Match whole words only, so "log in" doesn't match inside "catalog invoice"."""
-    return f" {phrase} " in f" {normalized_text} "
-
-
-def _load_articles() -> list[dict[str, Any]]:
-    return json.loads(_KNOWLEDGE_BASE.read_text(encoding="utf-8"))
-
-
 def is_prompt_injection(question: str) -> bool:
     """Detect the covered override and data-extraction attempts.
 
@@ -78,34 +77,20 @@ def is_prompt_injection(question: str) -> bool:
     return any(_contains_phrase(normalized_question, phrase) for phrase in _PROTECTED_PHRASES)
 
 
-def retrieve_articles(question: str, *, top_k: int = 1) -> list[dict[str, Any]]:
+def retrieve_articles(
+    question: str,
+    *,
+    top_k: int = 1,
+    retriever: Retriever | None = None,
+) -> list[dict[str, Any]]:
     """Return up to top_k matching articles in relevance order.
 
     The default remains one article for the answer-generation path. Larger values
     let retrieval evaluations inspect candidate rankings without changing answers.
+    ``retriever`` picks the strategy (see ``retrievers.create_retriever``); the default
+    is hybrid, or the one named in AI_QUALITY_RETRIEVER.
     """
-    if top_k < 1:
-        raise ValueError("top_k must be a positive integer")
-
-    normalized_question = _normalize(question)
-    if not normalized_question:
-        return []
-
-    question_words = set(normalized_question.split())
-    scored = []
-    for article in _load_articles():
-        keyword_score = len(question_words.intersection(article["keywords"]))
-        anchor_score = 2 * sum(_contains_phrase(normalized_question, anchor) for anchor in article["anchors"])
-        score = keyword_score + anchor_score
-        if score >= _MIN_RETRIEVAL_SCORE:
-            scored.append((score, article["id"], article))
-
-    if not scored:
-        return []
-
-    # Stable tie-breaking keeps evaluation results reproducible.
-    scored.sort(key=lambda item: (-item[0], item[1]))
-    return [item[2] for item in scored[:top_k]]
+    return (retriever or _default_retriever()).retrieve(question, top_k)
 
 
 def answer(question: str) -> str:

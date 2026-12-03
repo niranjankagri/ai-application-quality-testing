@@ -40,9 +40,17 @@ jobs:
       - name: Install the pinned Promptfoo
         run: npm ci
 
+      # The embedding model for semantic retrieval (about 70 MB), downloaded once per fastembed version
+      - name: Cache the embedding model
+        uses: actions/cache@v5
+        with:
+          path: .fastembed_cache
+          key: fastembed-${{ hashFiles('pyproject.toml') }}-bge-small-en-v1.5
+
       - name: Run component tests
         run: python -m pytest
 
+      # The default (hybrid) retriever on the tuning set: the gate
       - name: Run retrieval quality evaluation
         run: python -m ai_quality_lab.retrieval_eval --min-recall-at-1 0.9 --min-no-answer-accuracy 1.0
 
@@ -52,7 +60,15 @@ jobs:
         run: |
           python -m ai_quality_lab.retrieval_eval --dataset holdout --report-only > holdout.txt
           cat holdout.txt
-          { echo "### Blind retrieval holdout"; echo '```text'; cat holdout.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Blind retrieval holdout (hybrid)"; echo '```text'; cat holdout.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # Keyword, semantic and hybrid on both sets, as one table
+      - name: Compare the retrievers
+        shell: bash
+        run: |
+          python -m ai_quality_lab.retrieval_eval --compare > compare.md
+          cat compare.md
+          { echo "### Retriever comparison"; cat compare.md; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run deterministic Promptfoo evaluations
         run: npx promptfoo eval --no-share -c promptfooconfig.yaml

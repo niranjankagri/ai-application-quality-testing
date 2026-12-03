@@ -63,6 +63,13 @@ jobs:
           python -m pip install -e .
           npm ci
 
+      # The embedding model behind the default hybrid retriever, shared with the Quality checks cache
+      - name: Cache the embedding model
+        uses: actions/cache@v5
+        with:
+          path: .fastembed_cache
+          key: fastembed-${{ hashFiles('pyproject.toml') }}-bge-small-en-v1.5
+
       - name: Pull the models
         run: |
           for m in "$MODEL" "$GRADER_MODEL"; do

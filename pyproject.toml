@@ -8,7 +8,8 @@ version = "0.1.0"
 description = "Deterministic evaluation examples for AI application quality"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+# fastembed runs the semantic half of the default hybrid retriever (a small ONNX model on the CPU)
+dependencies = ["fastembed==0.9.1"]
 
 [project.optional-dependencies]
 test = ["pytest>=8,<10"]

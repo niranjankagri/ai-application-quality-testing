@@ -13,3 +13,4 @@ redteam-tests.yaml
 redteam-results.json
 redteam-regrade.json
 redteam-confirmed.json
+.fastembed_cache/
