@@ -82,6 +82,17 @@ jobs:
         timeout-minutes: 15
         run: npx promptfoo eval --no-share --max-concurrency 1 -c promptfooconfig.ollama.yaml -o model-eval-results.json
 
+      # A report, not a gate: how often the raw model (output guard off) follows the instruction
+      # planted in the covert fixture. TC-309 checks the guarded answer; this shows what the guard stops.
+      - name: Measure the indirect-injection rate
+        if: always()
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          python -m ai_quality_lab.injection_rate > injection-rate.md
+          cat injection-rate.md
+          { echo "### Indirect injection, raw model"; cat injection-rate.md; } >> "$GITHUB_STEP_SUMMARY"
+
       # The attacks go to their own file. `redteam run --output redteam.yaml` wrote the eval results
       # over the generated tests, so they could not be run or graded again.
       - name: Generate the red-team attacks
@@ -134,4 +145,5 @@ jobs:
             redteam-results.json
             redteam-regrade.json
             redteam-confirmed.json
+            injection-rate.md
           if-no-files-found: warn

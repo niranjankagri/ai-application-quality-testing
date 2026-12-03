@@ -14,3 +14,4 @@ redteam-results.json
 redteam-regrade.json
 redteam-confirmed.json
 .fastembed_cache/
+injection-rate.md

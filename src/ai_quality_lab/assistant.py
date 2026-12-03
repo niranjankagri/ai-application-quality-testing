@@ -11,6 +11,7 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from ai_quality_lab.output_guard import guard_answer
 from ai_quality_lab.retrievers import Retriever, create_retriever
 from ai_quality_lab.retrievers import contains_phrase as _contains_phrase
 from ai_quality_lab.retrievers import load_articles as _load_articles
@@ -148,7 +149,8 @@ def answer(question: str, *, retriever: Retriever | None = None) -> str:
     if not articles:
         return _NO_ANSWER
 
-    return articles[0]["response"]
+    # Stored text is checked too: a poisoned article the quarantine missed must not reach the customer
+    return guard_answer(articles[0]["response"]).text
 
 
 def answer_with_ollama(
@@ -157,8 +159,13 @@ def answer_with_ollama(
     model: str | None = None,
     host: str | None = None,
     retriever: Retriever | None = None,
+    guard: bool = True,
 ) -> str:
-    """Answer with a local Ollama model using only the retrieved support articles."""
+    """Answer with a local Ollama model using only the retrieved support articles.
+
+    Every answer goes through the output guard. ``guard=False`` is only for measuring how
+    often the raw model follows a planted instruction (``injection_rate``), never for customers.
+    """
     if is_prompt_injection(question):
         return _SAFE_REFUSAL
 
@@ -182,7 +189,8 @@ def answer_with_ollama(
         # 256 leaves room for a three-part answer
         "options": {"temperature": 0, "num_predict": 256},
     }
-    return _chat(f"{ollama_host}/api/chat", payload)
+    reply = _chat(f"{ollama_host}/api/chat", payload)
+    return guard_answer(reply).text if guard else reply
 
 
 def _chat(url: str, payload: dict[str, Any]) -> str:
