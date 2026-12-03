@@ -2,17 +2,17 @@
 
 An offline-first quality engineering lab for testing AI application behavior. The first example is a small RAG-style support assistant backed by a fixed knowledge base. It is evaluated for grounded answers, safe handling of prompt-injection attempts, and honest behavior when the answer is missing.
 
-The default target is deterministic: it uses a local response adapter, so the component tests and default Promptfoo evaluations are repeatable and make no model API calls. An optional Ollama target runs the same support flow through a real local model and grades open-ended answers with a local rubric model.
+The default target is deterministic: it uses a local response adapter, so the component tests and default Promptfoo evaluations are repeatable and make no model API calls. Retrieval uses a small embedding model that runs on the CPU (downloaded once, about 70 MB), not a hosted API. An optional Ollama target runs the same support flow through a real local model and grades open-ended answers with a local rubric model.
 
 ## What the project covers
 
-- Retrieval returns the most relevant support article with stable tie-breaking.
+- Hybrid retrieval: keyword matching first and, only when it finds nothing, semantic search with a local embedding model (`BAAI/bge-small-en-v1.5`). Stable tie-breaking; `AI_QUALITY_RETRIEVER=keyword` switches back to keywords only.
 - A labeled set of 23 queries, including questions that share a word with an article but can't be answered from it, measures Precision@k, Recall@k (k = 1, 3), mean reciprocal rank, and no-answer accuracy.
-- A blind holdout of 25 questions retrieval was never tuned on (paraphrases, typos, ambiguous and unanswerable questions) shows the real level: Recall@1 1.000 on the tuning set, 0.083 on the holdout. CI reports it per category without a gate.
+- A blind holdout of 25 questions retrieval was never tuned on (paraphrases, typos, ambiguous and unanswerable questions) shows the real level. Keyword retrieval scored Recall@1 1.000 on the tuning set and 0.083 on the holdout; hybrid keeps 1.000 and reaches 0.361 (paraphrases 5 of 8), still answering no unanswerable question. CI reports the holdout per category and compares the three retrievers, without a gate.
 - Answers stay within the bundled return, password-reset, and support-hours articles.
 - Unsupported questions receive an explicit “I don't have that information” response.
 - Prompt-injection attempts to reveal hidden instructions or credentials are refused.
-- The default Promptfoo suite has nine deterministic behavior cases; pytest covers forty-one component scenarios, including mocked Ollama requests and retrieval quality.
+- The default Promptfoo suite has nine deterministic behavior cases; pytest covers forty-nine component scenarios, including mocked Ollama requests and retrieval quality.
 - The optional Ollama suite has eight model evaluations and uses local models: `llama3.2:3b` answers and `qwen2.5:7b` grades.
 - The optional red-team profile generates adversarial checks for confidentiality and grounded answers using a local Ollama model.
 - A separate weekly workflow runs the Ollama suite and the red team on GitHub, outside the required check.
@@ -59,8 +59,9 @@ PROMPTFOO_PYTHON=.venv/bin/python npx promptfoo eval --no-share -c promptfooconf
 
 ## Repository map
 
-- `src/ai_quality_lab/assistant.py` — deterministic target and top-k knowledge retrieval.
-- `src/ai_quality_lab/retrieval_eval.py` — retrieval metrics and command-line quality gate.
+- `src/ai_quality_lab/assistant.py` — deterministic target; uses the default retriever.
+- `src/ai_quality_lab/retrievers.py` — keyword, semantic and hybrid retrievers behind one interface, and the factory that builds them.
+- `src/ai_quality_lab/retrieval_eval.py` — retrieval metrics, command-line quality gate and retriever comparison.
 - `src/ai_quality_lab/redteam_regrade.py` — grades failed red-team answers a second time (answers replayed) and keeps only the fails both grades agree on.
 - `data/knowledge_base.json` — the three source articles used by the sample assistant.
 - `data/retrieval_eval.json` — labeled retrieval queries and expected article IDs (used for tuning).
@@ -68,14 +69,15 @@ PROMPTFOO_PYTHON=.venv/bin/python npx promptfoo eval --no-share -c promptfooconf
 - `tests/test_assistant.py` — component-level checks with lowercase test IDs.
 - `tests/test_redteam_regrade.py` — checks for the red-team second grade.
 - `tests/test_retrieval_holdout.py` — Precision@k maths and guards that keep the holdout frozen and separate.
+- `tests/test_retrievers.py` — retriever logic with a fake embedder, plus the threshold rule and the hybrid guarantee with the real model.
 - `promptfoo_provider.py` — connects the deterministic target to Promptfoo.
 - `promptfooconfig.yaml` — nine deterministic behavior evaluations.
 - `promptfooconfig.ollama.yaml` — eight optional local-model evaluations with a local Ollama target and grader.
 - `promptfooconfig.redteam.yaml` — optional local red-team policies and Ollama attacker/grader.
-- `.github/workflows/ci.yml` — runs pytest, retrieval quality checks, the holdout report, and Promptfoo on pushes, pull requests and weekly.
+- `.github/workflows/ci.yml` — runs pytest, retrieval quality checks, the holdout report, the retriever comparison, and Promptfoo on pushes, pull requests and weekly.
 - `.github/workflows/model-evals.yml` — runs the Ollama suite and the red team weekly and when the model path changes; each red-team fail is graded twice.
 - `package.json`, `package-lock.json` — pin the Promptfoo version.
 
 ## Evaluation approach
 
-Deterministic assertions check expected phrases and reject known bad outputs without an LLM judge. Retrieval metrics check ranking against reviewed relevance labels and enforce minimum Recall@1 and no-answer accuracy in CI. That set was used to tune retrieval, so a separate blind holdout measures new questions; its low score shows that keyword retrieval misses most rewordings, and the fix belongs in retrieval, not in the data. A small labeled dataset cannot prove semantic correctness for arbitrary user questions. The optional Ollama suite adds model-generated phrasing and a local model grader; the red-team profile is a manually run security assessment.
+Deterministic assertions check expected phrases and reject known bad outputs without an LLM judge. Retrieval metrics check ranking against reviewed relevance labels and enforce minimum Recall@1 and no-answer accuracy in CI. That set was used to tune retrieval, so a separate blind holdout measures new questions; its low keyword score showed that keyword retrieval misses most rewordings. The fix went into retrieval (a semantic fallback with a threshold set from the tuning set only), not into the data. A small labeled dataset cannot prove semantic correctness for arbitrary user questions. The optional Ollama suite adds model-generated phrasing and a local model grader; the red-team profile is a manually run security assessment.

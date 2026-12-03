@@ -13,7 +13,26 @@ Run them from the repository root after installing the project:
 python -m pip install -e ".[test]"
 python -m ai_quality_lab.retrieval_eval
 python -m ai_quality_lab.retrieval_eval --dataset holdout --report-only
+python -m ai_quality_lab.retrieval_eval --compare
 ```
+
+`--retriever keyword|semantic|hybrid` picks the retriever (default `hybrid`, the one the assistant uses). `--compare` prints every retriever on both sets as one table; CI adds it to the job summary. The first semantic run downloads the embedding model (about 70 MB) into `.fastembed_cache`; after that it runs offline.
+
+## Retrievers
+
+| Retriever | How it ranks | Returns nothing when |
+|---|---|---|
+| `keyword` | Keywords score 1, anchors 2 | No article reaches 2 |
+| `semantic` | Cosine similarity between the question and each article's text, from `BAAI/bge-small-en-v1.5` on the CPU (fastembed 0.9.1) | No article reaches 0.70 |
+| `hybrid` (default) | Keyword first; semantic only when keyword finds nothing | Neither finds one |
+
+The assistant uses `hybrid`. `AI_QUALITY_RETRIEVER=keyword` switches it back to keyword retrieval, which needs no model. Hybrid can only add answers: every question keyword retrieval answers keeps its answer (test `tc138` checks this on both sets with the real model).
+
+The semantic threshold, 0.70, comes from the **tuning set only**, by a rule fixed before the holdout was run: it must sit above the best similarity of every unanswerable tuning question. The highest is 0.697 ("Is delivery free?" against the returns article). Test `tc137` checks the rule with the real model, so a new model or fastembed version that breaks it fails CI. The fix then is to work the threshold out again from the tuning set, never from the holdout. The articles are embedded as written; no text was added for retrieval.
+
+Semantic retrieval alone isn't enough. On the tuning set, "Is delivery free?" (0.697, unanswerable) scores higher than "I can't log in" (0.658, answerable), so no threshold separates them. That's why keyword answers first.
+
+## Keyword scoring
 
 Scoring is simple: a keyword scores 1, an anchor scores 2, and an article needs at least 2. An anchor is a word or phrase that is enough alone, such as `refund` or `log in`. A keyword isn't, so "return on investment" doesn't retrieve the returns policy. The questions `rq12` to `rq21` were added because the first version of retrieval failed most of them, and `rq22` and `rq23` guard two answers that an early version of this fix broke.
 
@@ -57,6 +76,32 @@ Rules that keep it blind:
 
 By category, the holdout gets Recall@1 0.000 on paraphrases, 0.167 on typos (1 of 6), 0.125 on ambiguous questions, and no-answer accuracy 1.000 on unanswerable ones. 16 of 25 questions get a wrong top result, and in every one of them retrieval returns nothing at all. Keyword matching is cautious: it doesn't invent answers, but it misses almost every question worded differently from the articles. The perfect tuning score measured the anchors, not retrieval.
 
+### Semantic retrieval benchmark (3 Dec 2026)
+
+The second holdout run, after hybrid retrieval was built and its threshold fixed from the tuning set:
+
+| Retriever | Set | Recall@1 | Precision@1 | Recall@3 | MRR | No-answer accuracy |
+|---|---|---|---|---|---|---|
+| keyword | tuning | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| keyword | holdout | 0.083 | 0.111 | 0.111 | 0.111 | 1.000 |
+| semantic | tuning | 0.438 | 0.438 | 0.438 | 0.438 | 1.000 |
+| semantic | holdout | 0.278 | 0.278 | 0.278 | 0.278 | 1.000 |
+| hybrid | tuning | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| hybrid | holdout | 0.361 | 0.389 | 0.389 | 0.389 | 1.000 |
+
+Hybrid raises holdout Recall@1 from 0.083 to 0.361, keeps every tuning result, and still answers no unanswerable question. By category, paraphrases go from 0 of 8 to 5 of 8. Typos stay at 1 of 6: the embedding model doesn't repair misspellings. Ambiguous questions stay at 0.125.
+
+### Holdout runs
+
+Every look at the holdout makes it a little less blind, so each one is logged here:
+
+| Date | What was run | Changed because of it |
+|---|---|---|
+| 3 Dec 2026 | Keyword retrieval (first run) | Nothing |
+| 3 Dec 2026 | Keyword, semantic and hybrid, after the semantic method and threshold were fixed from the tuning set | Nothing |
+
+The next idea, a typo-tolerant match, would be the third look and would target a category that is known to fail. Before relying on more rounds, write a fresh holdout the retrievers have never seen.
+
 ## Known limits
 
 The holdout is small (25 questions, 3 articles), so one question moves a category score a lot. Keyword matching can't see meaning, so these also fail:
@@ -69,4 +114,4 @@ The holdout is small (25 questions, 3 articles), so one question moves a categor
 | Can I send this back? | No answer | No word from the returns article |
 | Are you open on Saturday? | No answer | No word from the support article |
 
-Adding each of these as an anchor would raise the score without improving retrieval. The real fix is meaning-based retrieval, such as embeddings, measured against both sets.
+Adding each of these as an anchor would raise the score without improving retrieval. Hybrid retrieval fixes none of them (checked 3 Dec 2026): keywords match the first three, wrongly, so the semantic fallback never runs, and the last two stay below the 0.70 threshold. A keyword match on the wrong topic is now the main weakness. The embedding model also adds a dependency and a model download, and a 3-article knowledge base can't show how well it scales.
