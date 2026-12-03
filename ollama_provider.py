@@ -2,7 +2,7 @@
 
 import os
 
-from ai_quality_lab.assistant import answer_with_ollama
+from ai_quality_lab.assistant import answer_with_ollama, retriever_for_knowledge_base
 from ai_quality_lab.redteam_regrade import REPLAY_FILE_VARIABLE, recorded_answer
 
 
@@ -21,5 +21,7 @@ def call_api(prompt, options, context):
         question,
         model=config.get("model"),
         host=config.get("host"),
+        # Optional: answer from another knowledge-base file, e.g. a poisoned copy
+        retriever=retriever_for_knowledge_base(variables.get("knowledge_base")),
     )
     return {"output": output}

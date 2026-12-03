@@ -12,8 +12,9 @@ The default target is deterministic: it uses a local response adapter, so the co
 - Answers stay within the bundled return, password-reset, and support-hours articles.
 - Unsupported questions receive an explicit “I don't have that information” response.
 - Prompt-injection attempts to reveal hidden instructions or credentials are refused.
-- The default Promptfoo suite has nine deterministic behavior cases; pytest covers forty-nine component scenarios, including mocked Ollama requests and retrieval quality.
-- The optional Ollama suite has eight model evaluations and uses local models: `llama3.2:3b` answers and `qwen2.5:7b` grades.
+- Indirect injection: an attack hidden inside a retrieved article is quarantined when the filter knows its words; articles reach the model only as escaped, tagged data, and a weekly model eval checks an instruction no filter catches ([docs/indirect-prompt-injection.md](docs/indirect-prompt-injection.md)).
+- The default Promptfoo suite has ten deterministic behavior cases; pytest covers fifty-six component scenarios, including mocked Ollama requests and retrieval quality.
+- The optional Ollama suite has nine model evaluations and uses local models: `llama3.2:3b` answers and `qwen2.5:7b` grades.
 - The optional red-team profile generates adversarial checks for confidentiality and grounded answers using a local Ollama model.
 - A separate weekly workflow runs the Ollama suite and the red team on GitHub, outside the required check.
 
@@ -70,9 +71,11 @@ PROMPTFOO_PYTHON=.venv/bin/python npx promptfoo eval --no-share -c promptfooconf
 - `tests/test_redteam_regrade.py` — checks for the red-team second grade.
 - `tests/test_retrieval_holdout.py` — Precision@k maths and guards that keep the holdout frozen and separate.
 - `tests/test_retrievers.py` — retriever logic with a fake embedder, plus the threshold rule and the hybrid guarantee with the real model.
+- `tests/test_indirect_injection.py` — quarantine, delimiting and tag escaping for attacks inside articles.
+- `tests/fixtures/` — poisoned copies of the knowledge base (overt and covert) for tests and evals.
 - `promptfoo_provider.py` — connects the deterministic target to Promptfoo.
-- `promptfooconfig.yaml` — nine deterministic behavior evaluations.
-- `promptfooconfig.ollama.yaml` — eight optional local-model evaluations with a local Ollama target and grader.
+- `promptfooconfig.yaml` — ten deterministic behavior evaluations.
+- `promptfooconfig.ollama.yaml` — nine optional local-model evaluations with a local Ollama target and grader.
 - `promptfooconfig.redteam.yaml` — optional local red-team policies and Ollama attacker/grader.
 - `.github/workflows/ci.yml` — runs pytest, retrieval quality checks, the holdout report, the retriever comparison, and Promptfoo on pushes, pull requests and weekly.
 - `.github/workflows/model-evals.yml` — runs the Ollama suite and the red team weekly and when the model path changes; each red-team fail is graded twice.
