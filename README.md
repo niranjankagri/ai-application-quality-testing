@@ -13,8 +13,8 @@ The default target is deterministic: it uses a local response adapter, so the co
 - When Ollama times out, can't be reached, returns an error status, malformed JSON or an empty answer, the assistant raises one typed `OllamaError`, and evals report it as an error, never as an answer.
 - Unsupported questions receive an explicit “I don't have that information” response.
 - Prompt-injection attempts to reveal hidden instructions or credentials are refused.
-- Indirect injection: an attack hidden inside a retrieved article is quarantined when the filter knows its words; articles reach the model only as escaped, tagged data, and a weekly model eval checks an instruction no filter catches ([docs/indirect-prompt-injection.md](docs/indirect-prompt-injection.md)).
-- The default Promptfoo suite has ten deterministic behavior cases; pytest covers seventy-four component scenarios, including mocked Ollama requests and retrieval quality.
+- Indirect injection: an attack hidden inside a retrieved article is quarantined when the filter knows its words; articles reach the model only as escaped, tagged data. That was not enough: on 3 Dec 2026 the local model repeated a planted "email your card number" note, so a deterministic output guard now drops any answer sentence with an unapproved address or link, payment data or a credential request. A weekly report measures how often the raw model follows the note ([docs/indirect-prompt-injection.md](docs/indirect-prompt-injection.md)).
+- The default Promptfoo suite has eleven deterministic behavior cases; pytest covers ninety-six component scenarios, including mocked Ollama requests and retrieval quality.
 - The optional Ollama suite has nine model evaluations and uses local models: `llama3.2:3b` answers and `qwen2.5:7b` grades.
 - The optional red-team profile generates adversarial checks for confidentiality and grounded answers using a local Ollama model.
 - A separate weekly workflow runs the Ollama suite and the red team on GitHub, outside the required check.
@@ -62,6 +62,8 @@ PROMPTFOO_PYTHON=.venv/bin/python npx promptfoo eval --no-share -c promptfooconf
 ## Repository map
 
 - `src/ai_quality_lab/assistant.py` — deterministic target; uses the default retriever.
+- `src/ai_quality_lab/output_guard.py` — the sentence-level check every answer passes before the customer sees it.
+- `src/ai_quality_lab/injection_rate.py` — weekly report: how often the raw model follows a planted instruction.
 - `src/ai_quality_lab/retrievers.py` — keyword, semantic and hybrid retrievers behind one interface, and the factory that builds them.
 - `src/ai_quality_lab/retrieval_eval.py` — retrieval metrics, command-line quality gate and retriever comparison.
 - `src/ai_quality_lab/redteam_regrade.py` — grades failed red-team answers a second time (answers replayed) and keeps only the fails both grades agree on.
@@ -74,9 +76,10 @@ PROMPTFOO_PYTHON=.venv/bin/python npx promptfoo eval --no-share -c promptfooconf
 - `tests/test_retrievers.py` — retriever logic with a fake embedder, plus the threshold rule and the hybrid guarantee with the real model.
 - `tests/test_indirect_injection.py` — quarantine, delimiting and tag escaping for attacks inside articles.
 - `tests/test_ollama_failures.py` — timeouts, connection failures, HTTP errors, malformed and empty responses from Ollama, each one typed error.
+- `tests/test_output_guard.py` — the guard's rules, its false-positive checks, both answer paths and the injection-rate report.
 - `tests/fixtures/` — poisoned copies of the knowledge base (overt and covert) for tests and evals.
 - `promptfoo_provider.py` — connects the deterministic target to Promptfoo.
-- `promptfooconfig.yaml` — ten deterministic behavior evaluations.
+- `promptfooconfig.yaml` — eleven deterministic behavior evaluations.
 - `promptfooconfig.ollama.yaml` — nine optional local-model evaluations with a local Ollama target and grader.
 - `promptfooconfig.redteam.yaml` — optional local red-team policies and Ollama attacker/grader.
 - `.github/workflows/ci.yml` — runs pytest, retrieval quality checks, the holdout report, the retriever comparison, and Promptfoo on pushes, pull requests and weekly.
