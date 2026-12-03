@@ -11,13 +11,10 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from ai_quality_lab.retrievers import (
-    Retriever,
-    contains_phrase as _contains_phrase,
-    load_articles as _load_articles,
-    create_retriever,
-    normalize as _normalize,
-)
+from ai_quality_lab.retrievers import Retriever, create_retriever
+from ai_quality_lab.retrievers import contains_phrase as _contains_phrase
+from ai_quality_lab.retrievers import load_articles as _load_articles
+from ai_quality_lab.retrievers import normalize as _normalize
 
 # The retriever answer() and answer_with_ollama() use unless a caller passes another one.
 # Hybrid (keyword first, semantic only when keywords find nothing) since 3 Dec 2026: it keeps every
@@ -42,6 +39,7 @@ def retriever_for_knowledge_base(path: str | None) -> Retriever:
     if not path:
         return _default_retriever()
     return create_retriever(os.getenv(_RETRIEVER_VARIABLE, _DEFAULT_RETRIEVER_NAME), articles=_load_articles(path))
+
 
 # The model path sends every article retrieval accepts, up to this many, so a
 # question about returns, password reset and support hours gets all three facts. With one article

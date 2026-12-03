@@ -4,7 +4,6 @@ The HTTP layer (urlopen) is mocked, so these run without a model. tc107 covers a
 """
 
 import io
-import json
 import socket
 from email.message import Message
 from unittest.mock import patch
