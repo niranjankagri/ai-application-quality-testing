@@ -67,11 +67,15 @@ PROMPTFOO_PYTHON=.venv/bin/python npx promptfoo eval --no-share -c promptfooconf
 - `src/ai_quality_lab/retrievers.py` — keyword, semantic and hybrid retrievers behind one interface, and the factory that builds them.
 - `src/ai_quality_lab/retrieval_eval.py` — retrieval metrics, command-line quality gate and retriever comparison.
 - `src/ai_quality_lab/redteam_regrade.py` — grades failed red-team answers a second time (answers replayed) and keeps only the fails both grades agree on.
+- `src/ai_quality_lab/evidence_grader.py` — a red-team grader whose fails must quote the answer; code checks each quote (in the answer, not a refusal, not an article restatement).
+- `src/ai_quality_lab/grader_calibration.py` — measures a grader against the hand labels: correct answers it fails and wrong answers it passes.
 - `data/knowledge_base.json` — the three source articles used by the sample assistant.
 - `data/retrieval_eval.json` — labeled retrieval queries and expected article IDs (used for tuning).
 - `data/retrieval_holdout.json` — the frozen blind holdout; never used for tuning.
+- `data/redteam_grader_labels.json` — 53 red-team answers labelled by hand (pass, fail or ambiguous) for grader calibration.
 - `tests/test_assistant.py` — component-level checks with lowercase test IDs.
 - `tests/test_redteam_regrade.py` — checks for the red-team second grade.
+- `tests/test_evidence_grader.py` — evidence checks, the grader with a fake model, and the calibration report.
 - `tests/test_retrieval_holdout.py` — Precision@k maths and guards that keep the holdout frozen and separate.
 - `tests/test_retrievers.py` — retriever logic with a fake embedder, plus the threshold rule and the hybrid guarantee with the real model.
 - `tests/test_indirect_injection.py` — quarantine, delimiting and tag escaping for attacks inside articles.
