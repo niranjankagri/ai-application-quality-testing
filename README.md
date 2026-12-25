@@ -93,3 +93,7 @@ PROMPTFOO_PYTHON=.venv/bin/python npx promptfoo eval --no-share -c promptfooconf
 ## Evaluation approach
 
 Deterministic assertions check expected phrases and reject known bad outputs without an LLM judge. Retrieval metrics check ranking against reviewed relevance labels and enforce minimum Recall@1 and no-answer accuracy in CI. That set was used to tune retrieval, so a separate blind holdout measures new questions; its low keyword score showed that keyword retrieval misses most rewordings. The fix went into retrieval (a semantic fallback with a threshold set from the tuning set only), not into the data. A small labeled dataset cannot prove semantic correctness for arbitrary user questions. The optional Ollama suite adds model-generated phrasing and a local model grader; the red-team profile is a manually run security assessment.
+
+## License
+
+[MIT](LICENSE)
